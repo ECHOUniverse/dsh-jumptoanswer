@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Jump to latest reply",
-    "description": "Adds an up-arrow button next to the chat's own back-to-bottom button. It appears when the newest assistant reply has scrolled out of view and jumps back to the top of that reply.",
+    "title": "Jump to top of latest reply",
+    "description": "Adds an up-arrow button, \"Jump to top of latest reply\", at the bottom right of the chat area. It appears when the top of the newest assistant reply scrolls out of view; clicking it returns to the top of that reply and stops following the bottom. It moves up to make room while the host's \"back to bottom\" button is showing. Nothing to configure after install: look for it at the bottom right of any conversation. It adds no model requests and reads or sends no data elsewhere. Limits: the button stays hidden when the newest turn has no assistant content yet, when every target row is collapsed, or when the reply is so short that the jump lands within 24px of the bottom. Turning the plugin off only removes the button and leaves the chat untouched.",
     "detail": "docs/DETAIL.md"
   }
 }

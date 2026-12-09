@@ -1,0 +1,36 @@
+<svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chat column with a floating up-arrow button stacked above the host's back-to-bottom button">
+  <defs>
+    <linearGradient id="jta-preview-arrow" x1="541" y1="152" x2="555" y2="186" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE"/>
+      <stop offset="1" stop-color="#3F77D8"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="32" y="32" width="576" height="236" rx="18" stroke="#8A8F98" stroke-opacity="0.35"/>
+
+  <rect x="300" y="56" width="180" height="30" rx="15" fill="#8A8F98" fill-opacity="0.22"/>
+
+  <rect x="64" y="104" width="96" height="18" rx="9" stroke="#8A8F98" stroke-opacity="0.5"/>
+  <circle cx="76" cy="113" r="3" fill="#8A8F98" fill-opacity="0.6"/>
+  <rect x="86" y="110" width="60" height="6" rx="3" fill="#8A8F98" fill-opacity="0.35"/>
+
+  <path d="M48 132H500" stroke="#3F77D8" stroke-opacity="0.75" stroke-width="1.5" stroke-dasharray="6 6" stroke-linecap="round"/>
+
+  <rect x="64" y="132" width="420" height="104" rx="12" fill="#8A8F98" fill-opacity="0.14" stroke="#8A8F98" stroke-opacity="0.45"/>
+  <rect x="80" y="150" width="380" height="10" rx="5" fill="#8A8F98" fill-opacity="0.32"/>
+  <rect x="80" y="172" width="340" height="10" rx="5" fill="#8A8F98" fill-opacity="0.32"/>
+  <rect x="80" y="194" width="360" height="10" rx="5" fill="#8A8F98" fill-opacity="0.32"/>
+  <rect x="80" y="216" width="200" height="10" rx="5" fill="#8A8F98" fill-opacity="0.32"/>
+
+  <path d="M531 158C512 144 486 133 452 132" stroke="#3F77D8" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="5 5" stroke-linecap="round"/>
+
+  <circle cx="548" cy="169" r="17" fill="#3F77D8" fill-opacity="0.16" stroke="url(#jta-preview-arrow)" stroke-width="1.5"/>
+  <path d="M548 177V161" stroke="url(#jta-preview-arrow)" stroke-width="2" stroke-linecap="round"/>
+  <path d="M541.5 167.5L548 161l6.5 6.5" stroke="url(#jta-preview-arrow)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <circle cx="548" cy="211" r="17" fill="#8A8F98" fill-opacity="0.12" stroke="#8A8F98" stroke-opacity="0.8" stroke-width="1.5"/>
+  <path d="M548 203v16" stroke="#8A8F98" stroke-width="2" stroke-linecap="round"/>
+  <path d="M541.5 212.5L548 219l6.5-6.5" stroke="#8A8F98" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="64" y="244" width="500" height="16" rx="8" stroke="#8A8F98" stroke-opacity="0.4"/>
+</svg>

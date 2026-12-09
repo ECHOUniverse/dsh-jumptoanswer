@@ -104,45 +104,32 @@ test('isTargetOutOfBand: the 4px tolerance keeps a near-edge target inside', () 
   assert.equal(isTargetOutOfBand(797, 200, 800), true)
 })
 
-test('isTargetOutOfBand: honours an explicit tolerance', () => {
-  assert.equal(isTargetOutOfBand(195, 200, 800, 4), true)
-  assert.equal(isTargetOutOfBand(195, 200, 800, 10), false)
-})
-
 // ── computeBottomOffset ──────────────────────────────────────────────────────
-// Spec: baseBottom = (composerTop ?? scrollerBottom) - 16
-//       bottom    = stacked ? baseBottom - 34 - 8 : baseBottom
+// Spec: bottom = (composerTop ?? scrollerBottom) - 16
+//        stacked ? bottom - 34 - 8 : bottom
 
 test('computeBottomOffset: without a composer the scroller bottom is the anchor', () => {
-  const { baseBottom, bottom } = computeBottomOffset({
+  assert.equal(computeBottomOffset({
     composerTop: undefined, scrollerBottom: 900, stacked: false,
-  })
-  assert.equal(baseBottom, 884)
-  assert.equal(bottom, 884)
+  }), 884)
 })
 
 test('computeBottomOffset: the composer top anchors the button 16px above it', () => {
-  const { baseBottom, bottom } = computeBottomOffset({
+  assert.equal(computeBottomOffset({
     composerTop: 790, scrollerBottom: 846, stacked: false,
-  })
-  assert.equal(baseBottom, 774)
-  assert.equal(bottom, 774)
+  }), 774)
 })
 
 test('computeBottomOffset: when stacked the button moves up by 34 + 8', () => {
-  const { baseBottom, bottom } = computeBottomOffset({
+  assert.equal(computeBottomOffset({
     composerTop: 790, scrollerBottom: 846, stacked: true,
-  })
-  assert.equal(baseBottom, 774)
-  assert.equal(bottom, 774 - 42)
+  }), 774 - 42)
 })
 
 test('computeBottomOffset: stacking applies to the scroller-anchored case too', () => {
-  const { baseBottom, bottom } = computeBottomOffset({
+  assert.equal(computeBottomOffset({
     composerTop: undefined, scrollerBottom: 900, stacked: true,
-  })
-  assert.equal(baseBottom, 884)
-  assert.equal(bottom, 884 - 42)
+  }), 884 - 42)
 })
 
 // ── computeScrollTop ─────────────────────────────────────────────────────────
@@ -177,8 +164,9 @@ test('computeScrollTop: clamps to the maximum scrollable offset', () => {
   }), 3200)
 })
 
-test('computeScrollTop: honours a custom offset', () => {
+test('computeScrollTop: a target exactly at the scroller top lands 24px below it', () => {
+  // 500 + (0 - 0) - 24 = 476.
   assert.equal(computeScrollTop({
-    scrollTop: 500, targetTop: 100, scrollerTop: 0, scrollHeight: 4000, clientHeight: 800, offset: 0,
-  }), 600)
+    scrollTop: 500, targetTop: 0, scrollerTop: 0, scrollHeight: 4000, clientHeight: 800,
+  }), 476)
 })

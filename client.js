@@ -22,8 +22,10 @@
 
   const NS = 'jumptoanswer'
   const PACKAGE_NAME = '@local/dsh-jumptoanswer'
-  const SLOT_ID = 'jumptoanswer.latest-reply'
-  const SLOT_NAME = 'shell.overlay'
+  /** Id of our own entry inside the overlay slot. */
+  const ENTRY_ID = 'jumptoanswer.latest-reply'
+  /** Key of the host slot that carries our floating button. */
+  const SLOT_KEY = 'shell.overlay'
 
   /** Host control metrics — mirrors the host's own `.toBottom` button. */
   const BUTTON_SIZE = 34
@@ -70,58 +72,59 @@
    * @param {number} targetTop Target row's top edge, in viewport coordinates.
    * @param {number} bandTop Visible band's top edge (the scroller's top).
    * @param {number} bandBottom Visible band's bottom edge (the composer's top).
-   * @param {number} [tolerance] Slack (px) kept at both band edges.
    * @returns {boolean} True when the row is out of sight and the button applies.
    */
-  function isTargetOutOfBand(targetTop, bandTop, bandBottom, tolerance) {
-    const slack = typeof tolerance === 'number' ? tolerance : TOLERANCE
-    return targetTop < bandTop - slack || targetTop > bandBottom - slack
+  function isTargetOutOfBand(targetTop, bandTop, bandBottom) {
+    return targetTop < bandTop - TOLERANCE || targetTop > bandBottom - TOLERANCE
   }
 
   /**
-   * Vertical placement of the button, in viewport coordinates.
+   * Vertical placement of the button's bottom edge, in viewport coordinates.
    *
-   * The button's bottom edge rests 16px above the composer (the composer's
-   * top edge, or the scroller's bottom edge when there is no composer). When
-   * the host shows its own "back to bottom" button the two stack: ours goes
-   * one button height plus the gap further up.
+   * The button rests 16px above the composer (the composer's top edge, or the
+   * scroller's bottom edge when there is no composer). When the host shows its
+   * own "back to bottom" button the two stack: ours goes one button height
+   * plus the gap further up.
    *
    * @param {{composerTop?: number, scrollerBottom: number, stacked: boolean}} input
-   * @returns {{baseBottom: number, bottom: number}} Viewport-space bottom edges.
+   * @returns {number} The button's bottom edge in viewport coordinates.
    */
   function computeBottomOffset(input) {
     const composerTop = input.composerTop
     const anchor = typeof composerTop === 'number' ? composerTop : input.scrollerBottom
-    const baseBottom = anchor - COMPOSER_GAP
-    const bottom = input.stacked ? baseBottom - BUTTON_SIZE - STACK_GAP : baseBottom
-    return { baseBottom, bottom }
+    const base = anchor - COMPOSER_GAP
+    return input.stacked ? base - BUTTON_SIZE - STACK_GAP : base
   }
 
   /**
    * The scroll position that brings the target row into view.
    *
    * @param {{scrollTop: number, targetTop: number, scrollerTop: number,
-   *          scrollHeight: number, clientHeight: number, offset?: number}} input
+   *          scrollHeight: number, clientHeight: number}} input
    * @returns {number} The new scrollTop, clamped to the scrollable range.
    */
   function computeScrollTop(input) {
-    const offset = typeof input.offset === 'number' ? input.offset : SCROLL_OFFSET
     const max = Math.max(0, input.scrollHeight - input.clientHeight)
-    const next = input.scrollTop + (input.targetTop - input.scrollerTop) - offset
+    const next = input.scrollTop + (input.targetTop - input.scrollerTop) - SCROLL_OFFSET
     return Math.min(Math.max(next, 0), max)
-  }
-
-  // Test-only seam: the unit tests import this file and read the helpers.
-  globalThis.__jumptoanswerInternals = {
-    pickTargetRow,
-    isTargetOutOfBand,
-    computeBottomOffset,
-    computeScrollTop,
   }
 
   // ── Browser registration ───────────────────────────────────────────────────
 
-  if (typeof window === 'undefined' || typeof window.__ModuleLoader__ === 'undefined') return
+  // Test-only seam: the unit tests import this file under Node and read the
+  // helpers. It is published only outside a browser, so the host page never
+  // carries the global.
+  if (typeof window === 'undefined') {
+    globalThis.__jumptoanswerInternals = {
+      pickTargetRow,
+      isTargetOutOfBand,
+      computeBottomOffset,
+      computeScrollTop,
+    }
+    return
+  }
+
+  if (typeof window.__ModuleLoader__ === 'undefined') return
 
   window.__ModuleLoader__.load({
     id: PACKAGE_NAME,
@@ -153,7 +156,6 @@
         '  border: 0;',
         '  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);',
         '  border-radius: 100px;',
-        '  corner-shape: round;',
         '  color: var(--dsw-alias-label-primary);',
         '  background: var(--dsw-alias-button-floating-fill);',
         '  box-shadow: var(--dsw-elevation-panel);',
@@ -171,11 +173,19 @@
         '}',
       ].join('\n')
 
+      /** State meaning "no button". */
+      const HIDDEN = { visible: false, left: 0, top: 0 }
       /** Latest published button state. */
-      let snapshot = { visible: false, left: 0, top: 0 }
+      let snapshot = HIDDEN
 
       // Live chat view, discovered from the host's DOM.
-      /** @type {{scroller: HTMLElement, column: HTMLElement, list: HTMLElement, root: HTMLElement, composer: HTMLElement|null}|null} */
+      /**
+       * The three nested host elements the plugin measures:
+       * `root` (chat root, carries `data-chat-following-tail`) →
+       * `list` (scroll list) → `column` (chat column holding the rows).
+       * The full contract is documented in MAINTAINER.md at the package root.
+       * @type {{scroller: HTMLElement, column: HTMLElement, list: HTMLElement, root: HTMLElement, composer: HTMLElement|null}|null}
+       */
       let view = null
       /** Root element of our own overlay container, used as the position origin. */
       let rootEl = null
@@ -209,6 +219,10 @@
           && snapshot.top === next.top) return
         snapshot = next
         applySnapshot()
+      }
+
+      function hide() {
+        publish(HIDDEN)
       }
 
       function visibleArea(rect) {
@@ -271,12 +285,16 @@
       function measure() {
         const current = view
         if (current === null) {
-          publish({ visible: false, left: 0, top: 0 })
+          hide()
           return
         }
         // The chat tree can be replaced under us (session switch, closed
-        // panel); re-discover instead of measuring a detached element.
-        if (!current.root.isConnected) {
+        // panel, host swapping the column inside a reused root); re-discover
+        // instead of measuring a detached element.
+        if (!current.root.isConnected
+          || !current.column.isConnected
+          || !current.scroller.isConnected
+          || current.column.parentElement !== current.list) {
           refresh()
           return
         }
@@ -287,12 +305,12 @@
 
         const target = pickTargetRow(collectRows(current.column))
         if (target === null) {
-          publish({ visible: false, left: 0, top: 0 })
+          hide()
           return
         }
         const targetRect = target.element.getBoundingClientRect()
         if (!isTargetOutOfBand(targetRect.top, bandTop, bandBottom)) {
-          publish({ visible: false, left: 0, top: 0 })
+          hide()
           return
         }
         if (rootEl === null) return
@@ -301,7 +319,7 @@
         // The host shows its own "back to bottom" button while the reader is
         // away from the tail; ours stacks above it in that case.
         const stacked = !current.root.hasAttribute('data-chat-following-tail')
-        const { bottom } = computeBottomOffset({
+        const bottom = computeBottomOffset({
           composerTop: composerRect === null ? undefined : composerRect.top,
           scrollerBottom: scrollerRect.bottom,
           stacked,
@@ -358,6 +376,9 @@
               'data-chat-flow-kind',
               'data-chat-group-part',
               'data-turn-process-hidden',
+              // The host's own "back to bottom" button follows this flag, and
+              // so does our stacking offset.
+              'data-chat-following-tail',
               'style',
             ],
           })
@@ -371,7 +392,7 @@
         if (next === null) {
           view = null
           teardownBindings()
-          publish({ visible: false, left: 0, top: 0 })
+          hide()
           return
         }
         if (view !== null
@@ -419,7 +440,6 @@
           scrollerTop: scrollerRect.top,
           scrollHeight: view.scroller.scrollHeight,
           clientHeight: view.scroller.clientHeight,
-          offset: SCROLL_OFFSET,
         })
         schedule()
       }
@@ -449,6 +469,9 @@
        * DOM and the plugin toggles it through `applySnapshot()`. Keeping the
        * component stateless avoids depending on the host's React state
        * semantics and makes each scroll frame a plain style write.
+       *
+       * The stylesheet is a component-local React element, so unmounting the
+       * entry removes it; the plugin writes no DOM outside its own component.
        */
       function JumpToLatestReply(props) {
         const t = typeof props.t === 'function'
@@ -456,29 +479,34 @@
           : (key) => (EN[key] ?? key)
         const label = t('control.latestReplyTop')
         return h(
-          'div',
-          {
-            className: 'dsh-jumptoanswer-root',
-            ref: (element) => {
-              rootEl = element
-              if (element !== null) schedule()
-            },
-          },
+          React.Fragment,
+          null,
+          h('style', { 'data-plugin': PACKAGE_NAME }, CSS),
           h(
-            'button',
+            'div',
             {
-              type: 'button',
-              className: 'dsh-jumptoanswer-button',
-              style: { display: 'none' },
-              'aria-label': label,
-              title: label,
-              onClick: jumpToLatestReply,
+              className: 'dsh-jumptoanswer-root',
               ref: (element) => {
-                buttonEl = element
-                if (element !== null) applySnapshot()
+                rootEl = element
+                if (element !== null) schedule()
               },
             },
-            h(ArrowIcon),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dsh-jumptoanswer-button',
+                style: { display: 'none' },
+                'aria-label': label,
+                title: label,
+                onClick: jumpToLatestReply,
+                ref: (element) => {
+                  buttonEl = element
+                  if (element !== null) applySnapshot()
+                },
+              },
+              h(ArrowIcon),
+            ),
           ),
         )
       }
@@ -487,30 +515,22 @@
         ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'jumptoanswer: dictionaries')
 
         ctx.effect(() => {
-          const style = document.createElement('style')
-          style.setAttribute('data-plugin', PACKAGE_NAME)
-          style.textContent = CSS
-          document.head.appendChild(style)
-          return () => { style.remove() }
-        }, 'jumptoanswer: styles')
-
-        ctx.effect(() => {
           refresh()
           const stopWatching = watchDocument()
           return () => {
             stopWatching()
             teardownBindings()
             view = null
-            publish({ visible: false, left: 0, top: 0 })
+            hide()
             rootEl = null
             buttonEl = null
           }
         }, 'jumptoanswer: view')
 
         ctx.effect(
-          () => ctx.slots.inject(SLOT_NAME, () => ctx.slots.register({
-            name: SLOT_NAME,
-            id: SLOT_ID,
+          () => ctx.slots.inject(SLOT_KEY, () => ctx.slots.register({
+            name: SLOT_KEY,
+            id: ENTRY_ID,
             locale: NS,
             order: 10,
           }, JumpToLatestReply)),
