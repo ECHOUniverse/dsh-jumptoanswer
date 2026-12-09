@@ -1,0 +1,10 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Jump to latest reply">
+  <defs>
+    <linearGradient id="jta-arrow" x1="10" y1="9" x2="26" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE"/>
+      <stop offset="1" stop-color="#3F77D8"/>
+    </linearGradient>
+  </defs>
+  <path d="M18 27V12.5" stroke="url(#jta-arrow)" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M11.4 16.4L18 9.6l6.6 6.8" stroke="url(#jta-arrow)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

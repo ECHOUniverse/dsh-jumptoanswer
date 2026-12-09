@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Jump to latest reply",
+    "description": "Adds an up-arrow button next to the chat's own back-to-bottom button. It appears when the newest assistant reply has scrolled out of view and jumps back to the top of that reply.",
+    "detail": "docs/DETAIL.md"
+  }
+}

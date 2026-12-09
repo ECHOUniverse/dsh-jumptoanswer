@@ -1,0 +1,5 @@
+# 插件补丁：在宿主里插入本插件这一行。
+# 浏览器侧（client.js）注册 UI，宿主侧（index.js）不做事。
+- insert:
+    - id: dsh-jumptoanswer
+      name: '@local/dsh-jumptoanswer'
