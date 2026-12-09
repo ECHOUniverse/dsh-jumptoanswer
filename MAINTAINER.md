@@ -33,6 +33,12 @@
   不使用 `React.useState` / 函数式更新器 —— 宿主的 React 垫片不会把上一个状态传给函数式更新器，
   在其中读 `previous.visible` 会让槽位条目崩溃并被宿主永久退役（`data-slot-error`）。
 - **样式是组件内的 React 元素**（`h('style', …)`），不写 `document.head`；条目卸载时样式随之移除。
+- **图标取宿主图标精灵**：箭头引用宿主图标精灵 `#dsw-icon-chevron-up-outline-regular`，
+  与宿主「回到底部」按钮用的 `#dsw-icon-chevron-down-outline-regular` 属于同一套
+  （线宽 1px、`vector-effect: non-scaling-stroke`、无 `stroke-linecap`、无填充），
+  因此两枚按钮的线宽、端点与张角完全一致。
+  精灵尚未注入时退回到同一份几何（`viewBox="1 1 14 14"`）的内联路径，外观相同。
+  图标组件保持无状态：不引入 `React.useState` / `useEffect`。
 - **测试缝只在 Node 下暴露**：`globalThis.__jumptoanswerInternals` 仅在 `typeof window === 'undefined'` 时挂载，
   浏览器页面里不存在这个全局。纯函数签名不带可选参数（`tolerance` / `offset` 已内联为常量）。
 - **重发现**：每次重算都校验 `root` / `column` / `scroller` 仍连接、且 `column.parentElement === list`；
@@ -73,6 +79,11 @@
 | `--dsw-elevation-panel` | 按钮阴影 |
 | `--dsw-alias-border-l3` | 阴影描边色（`--dsw-elevation-stroke-color`） |
 
+按钮外形用 `corner-shape: round` 对齐宿主按钮（两者计算值同为 `superellipse(1)`），
+配合既有的 `border-radius: 100px` 与 34×34 尺寸。
+宿主图标精灵若改名（`dsw-icon-chevron-up-outline-regular`）或改变线宽，需同步本插件的
+`ICON_ID` 与内联回退路径。
+
 ## 为什么用 `shell.overlay`，而不是已分配空间的槽位
 
 官方插件规范建议优先使用「已分配空间」的槽位（例如 `conversation.composer.dock`），
@@ -105,6 +116,8 @@ DOM 契约与 CSS 变量推导，不读取任何其它插件的 DOM。**
 - [ ] `shell.overlay` 槽位仍存在、仍为 `list` 类型、仍可注册新 `id`（宿主面板插件列表里应能看到本插件的条目）。
 - [ ] 宿主「回到底部」按钮仍在输入框上方 16px、右缘与聊天列右缘对齐（本插件的参照基准）。
 - [ ] `--dsw-alias-*` 与 `--dsw-elevation-panel` 变量名未变。
+- [ ] 宿主图标精灵仍包含 #dsw-icon-chevron-up-outline-regular，且宿主「回到底部」仍用 #dsw-icon-chevron-down-outline-regular
+- [ ] 宿主「回到底部」按钮的 corner-shape 仍为 round（本插件按钮外形与之对齐）
 - [ ] 宿主对程序化 `scrollTop` 写入仍判定为读者移动，并在 500ms 内释放跟随底部。
 
 ## 已知边界

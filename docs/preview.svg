@@ -25,12 +25,10 @@
   <path d="M531 158C512 144 486 133 452 132" stroke="#3F77D8" stroke-opacity="0.7" stroke-width="1.5" stroke-dasharray="5 5" stroke-linecap="round"/>
 
   <circle cx="548" cy="169" r="17" fill="#3F77D8" fill-opacity="0.16" stroke="url(#jta-preview-arrow)" stroke-width="1.5"/>
-  <path d="M548 177V161" stroke="url(#jta-preview-arrow)" stroke-width="2" stroke-linecap="round"/>
-  <path d="M541.5 167.5L548 161l6.5 6.5" stroke="url(#jta-preview-arrow)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M552.571 171.286L548.808 167.522C548.362 167.076 547.638 167.076 547.192 167.522L543.429 171.286" fill="none" stroke="url(#jta-preview-arrow)" stroke-width="1"/>
 
   <circle cx="548" cy="211" r="17" fill="#8A8F98" fill-opacity="0.12" stroke="#8A8F98" stroke-opacity="0.8" stroke-width="1.5"/>
-  <path d="M548 203v16" stroke="#8A8F98" stroke-width="2" stroke-linecap="round"/>
-  <path d="M541.5 212.5L548 219l6.5-6.5" stroke="#8A8F98" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M543.429 208.714L547.192 212.478C547.638 212.924 548.362 212.924 548.808 212.478L552.571 208.714" fill="none" stroke="#8A8F98" stroke-width="1"/>
 
   <rect x="64" y="244" width="500" height="16" rx="8" stroke="#8A8F98" stroke-opacity="0.4"/>
 </svg>

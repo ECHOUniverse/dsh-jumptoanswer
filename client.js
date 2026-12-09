@@ -139,6 +139,16 @@
         'control.latestReplyTop': 'Jump to top of latest reply',
       }
 
+      /**
+       * Host icon sprite id for the chevron-up glyph.
+       *
+       * The host's own "back to bottom" button draws its icon from the page's
+       * sprite sheet (`dsw-icon-chevron-down-outline-regular`); this is the
+       * matching upward glyph, so both controls share one line width, one
+       * cap style and one corner geometry.
+       */
+      const ICON_ID = 'dsw-icon-chevron-up-outline-regular'
+
       const CSS = [
         '.dsh-jumptoanswer-root {',
         '  position: absolute;',
@@ -156,6 +166,7 @@
         '  border: 0;',
         '  --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);',
         '  border-radius: 100px;',
+        '  corner-shape: round;',
         '  color: var(--dsw-alias-label-primary);',
         '  background: var(--dsw-alias-button-floating-fill);',
         '  box-shadow: var(--dsw-elevation-panel);',
@@ -445,22 +456,23 @@
       }
 
       function ArrowIcon() {
+        // 与宿主「回到底部」按钮同一套图标精灵，保证线宽、端点、张角完全一致。
+        // 精灵尚未注入时退回到同一份几何的内联路径，外观相同。
+        if (document.getElementById(ICON_ID) !== null) {
+          return h(
+            'svg',
+            { width: 16, height: 16, 'data-icon': ICON_ID, 'aria-hidden': 'true' },
+            h('use', { href: `#${ICON_ID}` }),
+          )
+        }
         return h(
           'svg',
-          {
-            width: 16,
-            height: 16,
-            viewBox: '0 0 16 16',
-            fill: 'none',
+          { width: 16, height: 16, viewBox: '1 1 14 14', fill: 'none', 'aria-hidden': 'true' },
+          h('path', {
+            d: 'M12 10L8.70711 6.70711C8.31658 6.31658 7.68342 6.31658 7.29289 6.70711L4 10',
             stroke: 'currentColor',
-            strokeWidth: 1.5,
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-            'aria-hidden': 'true',
-            focusable: 'false',
-          },
-          h('path', { d: 'M8 12.5V4' }),
-          h('path', { d: 'M4.5 7.5L8 4l3.5 3.5' }),
+            vectorEffect: 'non-scaling-stroke',
+          }),
         )
       }
 
