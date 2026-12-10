@@ -1,11 +1,11 @@
 /**
- * Pure-logic tests for the jump-to-latest-reply plugin.
+ * Pure-logic tests for the jump-to-current-reply plugin.
  *
  * The functions under test live in client.js and are exposed through
  * `globalThis.__jumptoanswerInternals` (test-only seam; no DOM involved).
  *
- * Expected values are derived by hand from the specification in HANDOFF.md
- * §5.3 — never by calling the function under test.
+ * Expected values are derived by hand from the specification — never by
+ * calling the function under test.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,58 +16,64 @@ const internals = globalThis.__jumptoanswerInternals
 
 assert.ok(internals, 'client.js must expose globalThis.__jumptoanswerInternals')
 
-const { pickTargetRow, isTargetOutOfBand, computeBottomOffset, computeScrollTop } = internals
+const {
+  pickTargetRow,
+  pickCurrentTurn,
+  isTargetAboveBand,
+  computeBottomOffset,
+  computeScrollTop,
+} = internals
 
 // ── pickTargetRow ────────────────────────────────────────────────────────────
-// Spec: from the rows of the newest turn, take the first row that is on the
+// Spec: from the rows of one turn, take the first row that is on the
 // assistant side AND visible.
 //   assistant side  = kind ∈ {turn-process, assistant-step} OR hasGroupKey
-//   visible         = !hidden && height > 0
+//   visible         = !hidden && bottom > top
 
 test('pickTargetRow: picks the first assistant-side visible row', () => {
   const rows = [
-    { kind: 'user', hasGroupKey: false, hidden: false, height: 40 },
-    { kind: 'assistant-step', hasGroupKey: false, hidden: false, height: 2173 },
+    { kind: 'user', hasGroupKey: false, hidden: false, top: 100, bottom: 140 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 140, bottom: 2313 },
   ]
   assert.equal(pickTargetRow(rows), rows[1])
 })
 
 test('pickTargetRow: a group row (hasGroupKey) counts as assistant side', () => {
   const rows = [
-    { kind: 'user', hasGroupKey: false, hidden: false, height: 40 },
-    { kind: undefined, hasGroupKey: true, hidden: false, height: 36 },
+    { kind: 'user', hasGroupKey: false, hidden: false, top: 100, bottom: 140 },
+    { kind: undefined, hasGroupKey: true, hidden: false, top: 140, bottom: 176 },
   ]
   assert.equal(pickTargetRow(rows), rows[1])
 })
 
 test('pickTargetRow: skips hidden rows and zero-height rows', () => {
   const rows = [
-    { kind: 'assistant-step', hasGroupKey: false, hidden: true, height: 100 },
-    { kind: 'assistant-step', hasGroupKey: false, hidden: false, height: 0 },
-    { kind: 'assistant-step', hasGroupKey: false, hidden: false, height: 120 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: true, top: 0, bottom: 100 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 100, bottom: 100 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 100, bottom: 220 },
   ]
   assert.equal(pickTargetRow(rows), rows[2])
 })
 
 test('pickTargetRow: prefers turn-process over a later assistant-step', () => {
   const rows = [
-    { kind: 'turn-process', hasGroupKey: false, hidden: false, height: 36 },
-    { kind: 'assistant-step', hasGroupKey: false, hidden: false, height: 2173 },
+    { kind: 'turn-process', hasGroupKey: false, hidden: false, top: 0, bottom: 36 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 36, bottom: 2209 },
   ]
   assert.equal(pickTargetRow(rows), rows[0])
 })
 
 test('pickTargetRow: user and context rows are never assistant side', () => {
   const rows = [
-    { kind: 'user', hasGroupKey: false, hidden: false, height: 40 },
-    { kind: 'context', hasGroupKey: false, hidden: false, height: 12 },
+    { kind: 'user', hasGroupKey: false, hidden: false, top: 100, bottom: 140 },
+    { kind: 'context', hasGroupKey: false, hidden: false, top: 140, bottom: 152 },
   ]
   assert.equal(pickTargetRow(rows), null)
 })
 
 test('pickTargetRow: returns null when no assistant row is visible', () => {
   const rows = [
-    { kind: 'assistant-step', hasGroupKey: false, hidden: true, height: 2173 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: true, top: 0, bottom: 2173 },
   ]
   assert.equal(pickTargetRow(rows), null)
 })
@@ -76,32 +82,147 @@ test('pickTargetRow: returns null for an empty row list', () => {
   assert.equal(pickTargetRow([]), null)
 })
 
-// ── isTargetOutOfBand ────────────────────────────────────────────────────────
-// Spec: show = targetTop < bandTop - 4 || targetTop > bandBottom - 4
+// ── pickCurrentTurn ─────────────────────────────────────────────────────────
+// Spec: a reply runs from the top of its first assistant-side visible row
+// to the bottom of the turn's last visible top-level row; the tool and
+// reasoning rows in between count.
+//   visible height = min(replyBottom, bandBottom) - max(replyTop, bandTop)
+// The reply with the largest visible height wins; ties go to the upper one;
+// a reply that is not on screen at all never wins.
+// The band used below runs from 0 to 600.
 
-test('isTargetOutOfBand: a target above the band is out of band', () => {
-  assert.equal(isTargetOutOfBand(100, 200, 800), true)
+test('pickCurrentTurn: a single reply filling the band wins', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 0, bottom: 600 },
+  ]
+  // visible = min(600, 600) - max(0, 0) = 600.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 1)
 })
 
-test('isTargetOutOfBand: a target below the band is out of band', () => {
-  assert.equal(isTargetOutOfBand(900, 200, 800), true)
+test('pickCurrentTurn: the reply covering more of the band wins', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 0, bottom: 200 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 300, bottom: 900 },
+  ]
+  // turn 1: min(200, 600) - max(0, 0) = 200.
+  // turn 2: min(900, 600) - max(300, 0) = 300.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 2)
 })
 
-test('isTargetOutOfBand: a target inside the band is not out of band', () => {
-  assert.equal(isTargetOutOfBand(500, 200, 800), false)
+test('pickCurrentTurn: a tie goes to the upper reply', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 0, bottom: 300 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 300, bottom: 600 },
+  ]
+  // turn 1: 300 - 0 = 300. turn 2: 600 - 300 = 300 → tie → the upper one wins.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 1)
 })
 
-test('isTargetOutOfBand: the 4px tolerance keeps a near-edge target inside', () => {
-  // The visible band runs from bandTop - 4 to bandBottom - 4, both edges
-  // inclusive (the comparisons are strict).
-  // 196 is exactly bandTop - 4 → still inside.
-  assert.equal(isTargetOutOfBand(196, 200, 800), false)
-  // 195 is beyond the tolerance → out of band.
-  assert.equal(isTargetOutOfBand(195, 200, 800), true)
-  // 796 is exactly bandBottom - 4 → still inside.
-  assert.equal(isTargetOutOfBand(796, 200, 800), false)
-  // 797 is one pixel past the tolerance → out of band.
-  assert.equal(isTargetOutOfBand(797, 200, 800), true)
+test('pickCurrentTurn: a reply spanning the whole screen counts as a full band', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: -100, bottom: 900 },
+  ]
+  // min(900, 600) - max(-100, 0) = 600 - 0 = 600 → the whole band.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 1)
+})
+
+test('pickCurrentTurn: only a user row on screen means no reply at all', () => {
+  const rows = [
+    { turn: 1, kind: 'user', hasGroupKey: false, hidden: false, top: 100, bottom: 140 },
+  ]
+  // The turn has no assistant-side row → its span has no start → skipped.
+  assert.equal(pickCurrentTurn(rows, 0, 600), null)
+})
+
+test('pickCurrentTurn: a reply is measured from its first assistant row, not from the user row above it', () => {
+  const rows = [
+    { turn: 1, kind: 'user', hasGroupKey: false, hidden: false, top: 100, bottom: 140 },
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 140, bottom: 400 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 300, bottom: 580 },
+  ]
+  // turn 1: min(400, 600) - max(140, 0) = 260  (its user row at 100 does not count).
+  // turn 2: min(580, 600) - max(300, 0) = 280 → turn 2 wins.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 2)
+})
+
+test('pickCurrentTurn: tool rows between the reply start and its end count', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 100, bottom: 200 },
+    { turn: 1, kind: 'turn-process', hasGroupKey: false, hidden: false, top: 200, bottom: 520 },
+    { turn: 1, kind: 'turn-tail', hasGroupKey: false, hidden: false, top: 520, bottom: 560 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 300, bottom: 560 },
+  ]
+  // turn 1: min(560, 600) - max(100, 0) = 460 (the tool row at 200..520 counts).
+  // turn 2: min(560, 600) - max(300, 0) = 260 → turn 1 wins.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 1)
+})
+
+test('pickCurrentTurn: a group row can start a reply', () => {
+  const rows = [
+    { turn: 1, kind: undefined, hasGroupKey: true, hidden: false, top: 50, bottom: 90 },
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 90, bottom: 300 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 200, bottom: 440 },
+  ]
+  // turn 1 starts at the group row: min(300, 600) - max(50, 0) = 250.
+  // turn 2: min(440, 600) - max(200, 0) = 240 → turn 1 wins.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 1)
+})
+
+test('pickCurrentTurn: hidden, zero-height and turn-less rows are ignored', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: true, top: 0, bottom: 400 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 100, bottom: 100 },
+    { turn: null, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 100, bottom: 400 },
+  ]
+  assert.equal(pickCurrentTurn(rows, 0, 600), null)
+})
+
+test('pickCurrentTurn: a visible reply wins over ignorable rows', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: true, top: 0, bottom: 400 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 100, bottom: 300 },
+  ]
+  // turn 2: min(300, 600) - max(100, 0) = 200.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 2)
+})
+
+test('pickCurrentTurn: a reply that is entirely off screen never wins', () => {
+  const rows = [
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: -200, bottom: -20 },
+  ]
+  // min(-20, 600) - max(-200, 0) = -20 - 0 = -20 → not on screen.
+  assert.equal(pickCurrentTurn(rows, 0, 600), null)
+})
+
+test('pickCurrentTurn: returns null for an empty row list', () => {
+  assert.equal(pickCurrentTurn([], 0, 600), null)
+})
+
+test('pickCurrentTurn: returns null when the input is not an array', () => {
+  assert.equal(pickCurrentTurn(null, 0, 600), null)
+  assert.equal(pickCurrentTurn(undefined, 0, 600), null)
+})
+
+// ── isTargetAboveBand ───────────────────────────────────────────────────────
+// Spec: show = targetTop < bandTop - 4
+
+test('isTargetAboveBand: a target above the band applies', () => {
+  assert.equal(isTargetAboveBand(100, 200), true)
+})
+
+test('isTargetAboveBand: a target inside the band does not apply', () => {
+  assert.equal(isTargetAboveBand(500, 200), false)
+})
+
+test('isTargetAboveBand: the 4px tolerance keeps a near-edge target inside', () => {
+  // 196 is exactly bandTop - 4 → still inside (the comparison is strict).
+  assert.equal(isTargetAboveBand(196, 200), false)
+  // 195 is beyond the tolerance → above the band.
+  assert.equal(isTargetAboveBand(195, 200), true)
+})
+
+test('isTargetAboveBand: a target below the band does not apply', () => {
+  assert.equal(isTargetAboveBand(900, 200), false)
 })
 
 // ── computeBottomOffset ──────────────────────────────────────────────────────

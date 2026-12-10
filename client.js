@@ -2,7 +2,8 @@
  * Browser half of @local/dsh-jumptoanswer.
  *
  * Adds one floating button to the chat area: an up arrow that scrolls the
- * newest assistant reply back into view. The button lives in the host's
+ * reply the reader is currently in — the one that covers the most of the
+ * visible area — back to its top. The button lives in the host's
  * `shell.overlay` slot, so it floats above every column and next to the
  * host's own "back to bottom" control.
  *
@@ -41,41 +42,102 @@
   // ── Pure logic (no DOM access; unit-tested through the internals seam) ──────
 
   /**
-   * Pick the row that marks the top of the newest assistant reply.
+   * Whether a row sits on the assistant side of the conversation.
    *
    * A row is on the assistant side when it is a process row, an assistant
-   * step, or a group row (a group carries no flow kind of its own). A row is
-   * visible when it is neither hidden itself nor inside a hidden ancestor and
-   * it still occupies space.
+   * step, or a group row (a group carries no flow kind of its own).
    *
-   * @param {ReadonlyArray<{kind?: string, hasGroupKey?: boolean, hidden?: boolean, height?: number}>} rows
-   *   Rows of the newest turn, in DOM order.
+   * @param {{kind?: string, hasGroupKey?: boolean}} row
+   * @returns {boolean} True when the row belongs to the assistant.
+   */
+  function isAssistantSide(row) {
+    return row.kind === 'turn-process' || row.kind === 'assistant-step' || row.hasGroupKey === true
+  }
+
+  /**
+   * Whether a row is visible: neither hidden itself nor inside a hidden
+   * ancestor, and it still occupies space.
+   *
+   * @param {{hidden?: boolean, top?: number, bottom?: number}} row
+   * @returns {boolean} True when the row is on screen.
+   */
+  function isVisibleRow(row) {
+    return row.hidden !== true
+      && typeof row.top === 'number'
+      && typeof row.bottom === 'number'
+      && row.bottom > row.top
+  }
+
+  /**
+   * Pick the row that marks the top of an assistant reply.
+   *
+   * @param {ReadonlyArray<{kind?: string, hasGroupKey?: boolean, hidden?: boolean, top?: number, bottom?: number}>} rows
+   *   Rows of one turn, in DOM order.
    * @returns {object|null} The first assistant-side visible row, or null.
    */
   function pickTargetRow(rows) {
     if (!Array.isArray(rows)) return null
     for (const row of rows) {
       if (row === null || typeof row !== 'object') continue
-      const kind = row.kind
-      const assistantSide = kind === 'turn-process' || kind === 'assistant-step' || row.hasGroupKey === true
-      if (!assistantSide) continue
-      if (row.hidden) continue
-      if (!(typeof row.height === 'number' && row.height > 0)) continue
+      if (!isAssistantSide(row) || !isVisibleRow(row)) continue
       return row
     }
     return null
   }
 
   /**
-   * Whether the target row has left the visible band of the chat.
+   * Pick the turn whose reply covers the most of the visible band.
+   *
+   * A reply runs from the top edge of its first assistant-side visible row
+   * down to the bottom edge of the turn's last visible top-level row; the
+   * tool and reasoning rows in between count. Its visible height is the
+   * overlap with the visible band. The reply with the largest visible height
+   * is the one the reader is looking at; ties go to the upper one, and a
+   * reply that is not on screen at all never wins.
+   *
+   * @param {ReadonlyArray<{turn?: number|null, kind?: string, hasGroupKey?: boolean, hidden?: boolean, top?: number, bottom?: number}>} rows
+   *   Top-level rows near the visible band, in DOM order.
+   * @param {number} bandTop Visible band's top edge (the scroller's top).
+   * @param {number} bandBottom Visible band's bottom edge (the composer's top).
+   * @returns {number|null} The winning turn number, or null when no reply is on screen.
+   */
+  function pickCurrentTurn(rows, bandTop, bandBottom) {
+    if (!Array.isArray(rows)) return null
+    const spans = new Map()
+    for (const row of rows) {
+      if (row === null || typeof row !== 'object') continue
+      if (typeof row.turn !== 'number' || !Number.isSafeInteger(row.turn)) continue
+      if (!isVisibleRow(row)) continue
+      let span = spans.get(row.turn)
+      if (span === undefined) {
+        span = { startTop: null, end: row.bottom }
+        spans.set(row.turn, span)
+      }
+      span.end = Math.max(span.end, row.bottom)
+      if (span.startTop === null && isAssistantSide(row)) span.startTop = row.top
+    }
+    let best = null
+    let bestVisible = 0
+    for (const [turn, span] of spans) {
+      if (span.startTop === null) continue
+      const visible = Math.min(span.end, bandBottom) - Math.max(span.startTop, bandTop)
+      if (visible > bestVisible) {
+        bestVisible = visible
+        best = turn
+      }
+    }
+    return best
+  }
+
+  /**
+   * Whether the target row's top has left the visible band upwards.
    *
    * @param {number} targetTop Target row's top edge, in viewport coordinates.
    * @param {number} bandTop Visible band's top edge (the scroller's top).
-   * @param {number} bandBottom Visible band's bottom edge (the composer's top).
-   * @returns {boolean} True when the row is out of sight and the button applies.
+   * @returns {boolean} True when the reply starts above the band.
    */
-  function isTargetOutOfBand(targetTop, bandTop, bandBottom) {
-    return targetTop < bandTop - TOLERANCE || targetTop > bandBottom - TOLERANCE
+  function isTargetAboveBand(targetTop, bandTop) {
+    return targetTop < bandTop - TOLERANCE
   }
 
   /**
@@ -117,7 +179,8 @@
   if (typeof window === 'undefined') {
     globalThis.__jumptoanswerInternals = {
       pickTargetRow,
-      isTargetOutOfBand,
+      pickCurrentTurn,
+      isTargetAboveBand,
       computeBottomOffset,
       computeScrollTop,
     }
@@ -133,10 +196,10 @@
       const h = React.createElement
 
       const ZH = {
-        'control.latestReplyTop': '跳到最近回复顶部',
+        'control.currentReplyTop': '回到这条回复的开头',
       }
       const EN = {
-        'control.latestReplyTop': 'Jump to top of latest reply',
+        'control.currentReplyTop': 'Back to the start of this reply',
       }
 
       /**
@@ -149,11 +212,20 @@
        */
       const ICON_ID = 'dsw-icon-chevron-up-outline-regular'
 
+      /**
+       * Component stylesheet.
+       *
+       * `pointer-events` is deliberately not declared here: the host's
+       * AppFrame.module.css contains `.overlayLayer > * { pointer-events: auto }`,
+       * whose specificity is identical to `.dsh-jumptoanswer-root`, so which
+       * rule wins would depend on stylesheet source order. The plugin sets
+       * `pointer-events` inline instead (root `none`, button `auto`); inline
+       * styles are not affected by source order.
+       */
       const CSS = [
         '.dsh-jumptoanswer-root {',
         '  position: absolute;',
         '  inset: 0;',
-        '  pointer-events: none;',
         '}',
         '.dsh-jumptoanswer-button {',
         '  position: absolute;',
@@ -171,7 +243,6 @@
         '  background: var(--dsw-alias-button-floating-fill);',
         '  box-shadow: var(--dsw-elevation-panel);',
         '  cursor: pointer;',
-        '  pointer-events: auto;',
         '}',
         '@media (hover: hover) {',
         '  .dsh-jumptoanswer-button:hover {',
@@ -179,7 +250,7 @@
         '  }',
         '}',
         '.dsh-jumptoanswer-button:focus-visible {',
-        '  outline: 2px solid var(--dsw-alias-label-primary);',
+        '  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));',
         '  outline-offset: 2px;',
         '}',
       ].join('\n')
@@ -269,28 +340,147 @@
         return { scroller, column: best.column, list, root, composer }
       }
 
-      /** Rows of the newest turn, in DOM order, with the host's row attributes read. */
-      function collectRows(column) {
-        let latest = Number.NEGATIVE_INFINITY
-        for (const element of column.querySelectorAll('[data-chat-flow-key]')) {
-          const turn = Number(element.getAttribute('data-chat-turn'))
-          if (Number.isFinite(turn) && turn > latest) latest = turn
-        }
-        if (!Number.isFinite(latest)) return []
+      /**
+       * The element that directly holds the chat rows.
+       *
+       * The column may wrap its rows in a `conversation.chat.flow` slot
+       * element; the rows are then siblings of that wrapper rather than of
+       * the column itself.
+       */
+      function rowHost(column) {
+        return column.querySelector(':scope > [data-slot="conversation.chat.flow"]') ?? column
+      }
+
+      /**
+       * The turn number of a row, or null when the row carries none.
+       *
+       * `Number(null)` is 0, so a missing attribute is checked before the
+       * numeric conversion.
+       */
+      function readTurn(element) {
+        const raw = element.getAttribute('data-chat-turn')
+        if (raw === null) return null
+        const turn = Number(raw)
+        return Number.isSafeInteger(turn) ? turn : null
+      }
+
+      /**
+       * The top-level rows of the column, in DOM order.
+       *
+       * A row nested inside another row (a group member) is not a top-level
+       * row: the group row itself carries the turn.
+       */
+      function topLevelRows(column) {
+        const host = rowHost(column)
         const rows = []
-        for (const element of column.querySelectorAll(`[data-chat-turn="${latest}"]`)) {
-          const rect = element.getBoundingClientRect()
-          rows.push({
-            kind: element.getAttribute('data-chat-flow-kind') ?? undefined,
-            hasGroupKey: element.hasAttribute('data-chat-group-key'),
-            // The host's `hidden` IDL value may be the string "until-found",
-            // which is truthy — any hidden state counts as hidden.
-            hidden: Boolean(element.hidden) || element.closest('[hidden]') !== null,
-            height: rect.height,
-            element,
-          })
+        for (const element of column.querySelectorAll('[data-chat-flow-key]')) {
+          const parent = element.parentElement
+          if (parent !== host && parent !== column && parent?.closest('[data-chat-flow-key]') != null) continue
+          rows.push(element)
         }
         return rows
+      }
+
+      /**
+       * Whether an element is hidden: its own `hidden` attribute is set, or
+       * any ancestor carries one.
+       *
+       * The host's `hidden` IDL value may be the string "until-found", which
+       * is truthy — any hidden state counts as hidden.
+       *
+       * @param {Element} element
+       * @returns {boolean} True when the element is hidden.
+       */
+      function isHiddenElement(element) {
+        return Boolean(element.hidden) || element.closest('[hidden]') !== null
+      }
+
+      /** A row's host attributes and geometry, in viewport coordinates. */
+      function describeRow(element) {
+        const rect = element.getBoundingClientRect()
+        return {
+          turn: readTurn(element),
+          kind: element.getAttribute('data-chat-flow-kind') ?? undefined,
+          hasGroupKey: element.hasAttribute('data-chat-group-key'),
+          hidden: isHiddenElement(element),
+          top: rect.top,
+          bottom: rect.bottom,
+          element,
+        }
+      }
+
+      /**
+       * The rows that matter for one frame: the turn at the band's top edge,
+       * that turn's first row, and everything down to the row below the band.
+       *
+       * The host locates the viewport's top row with a binary search over the
+       * row sequence, so the rows are ordered top-down; the same search keeps
+       * the per-frame cost at O(log N + window rows) instead of measuring the
+       * whole column.
+       *
+       * Hidden rows are dropped before the search. The host marks inactive
+       * turn-process control rows with `hidden="until-found"`, and such a row
+       * keeps an empty geometry box (top = bottom = 0). That empty box breaks
+       * the top-down order the search relies on: the predicate
+       * `bottom > bandTop` is meant to flip only once (false above the band,
+       * true below it), but a hidden row in the middle turns it back to
+       * false, so the search can step over rows that are still on screen and
+       * lose the previous reply's visible height.
+       */
+      function collectWindow(column, bandTop, bandBottom) {
+        const elements = topLevelRows(column).filter((element) => !isHiddenElement(element))
+        let low = 0
+        let high = elements.length
+        while (low < high) {
+          const middle = (low + high) >>> 1
+          if (elements[middle].getBoundingClientRect().bottom > bandTop) high = middle
+          else low = middle + 1
+        }
+        if (low >= elements.length) return []
+        const firstTurn = readTurn(elements[low])
+        let start = low
+        if (firstTurn !== null) {
+          while (start > 0 && readTurn(elements[start - 1]) === firstTurn) start -= 1
+        }
+        let end = low
+        while (end < elements.length && elements[end].getBoundingClientRect().top < bandBottom) end += 1
+        if (end < elements.length) end += 1
+        return elements.slice(start, end).map(describeRow)
+      }
+
+      /**
+       * The visible band of the chat: scroller top → composer top.
+       */
+      function visibleBand(current) {
+        const scrollerRect = current.scroller.getBoundingClientRect()
+        const composerRect = current.composer === null ? null : current.composer.getBoundingClientRect()
+        return {
+          scrollerRect,
+          composerRect,
+          top: scrollerRect.top,
+          bottom: composerRect === null ? scrollerRect.bottom : composerRect.top,
+        }
+      }
+
+      /**
+       * The reply the reader is currently in, and the row that marks its top.
+       *
+       * One lookup serves both the button's visibility and its click: the
+       * reply that covers the most of the visible band wins, and its first
+       * assistant-side visible row is the jump target.
+       *
+       * @returns {{target: object, band: object}|null} The target and the band it was measured against.
+       */
+      function resolveCurrentTarget() {
+        const current = view
+        if (current === null) return null
+        const band = visibleBand(current)
+        const rows = collectWindow(current.column, band.top, band.bottom)
+        const turn = pickCurrentTurn(rows, band.top, band.bottom)
+        if (turn === null) return null
+        const target = pickTargetRow(rows.filter((row) => row.turn === turn))
+        if (target === null) return null
+        return { target, band }
       }
 
       function measure() {
@@ -309,18 +499,16 @@
           refresh()
           return
         }
-        const scrollerRect = current.scroller.getBoundingClientRect()
-        const composerRect = current.composer === null ? null : current.composer.getBoundingClientRect()
-        const bandTop = scrollerRect.top
-        const bandBottom = composerRect === null ? scrollerRect.bottom : composerRect.top
-
-        const target = pickTargetRow(collectRows(current.column))
-        if (target === null) {
+        const resolved = resolveCurrentTarget()
+        if (resolved === null) {
           hide()
           return
         }
-        const targetRect = target.element.getBoundingClientRect()
-        if (!isTargetOutOfBand(targetRect.top, bandTop, bandBottom)) {
+        const { target, band } = resolved
+        // The button applies while the current reply's top has left the
+        // visible band upwards — a reply that starts inside the band is
+        // already on screen.
+        if (!isTargetAboveBand(target.top, band.top)) {
           hide()
           return
         }
@@ -331,8 +519,8 @@
         // away from the tail; ours stacks above it in that case.
         const stacked = !current.root.hasAttribute('data-chat-following-tail')
         const bottom = computeBottomOffset({
-          composerTop: composerRect === null ? undefined : composerRect.top,
-          scrollerBottom: scrollerRect.bottom,
+          composerTop: band.composerRect === null ? undefined : band.composerRect.top,
+          scrollerBottom: band.scrollerRect.bottom,
           stacked,
         })
         publish({
@@ -438,13 +626,13 @@
         return () => { observer.disconnect() }
       }
 
-      /** Move the reader to the top of the newest assistant reply. */
-      function jumpToLatestReply() {
+      /** Move the reader to the top of the reply they are currently in. */
+      function jumpToCurrentReply() {
         if (view === null) return
-        const target = pickTargetRow(collectRows(view.column))
-        if (target === null) return
+        const resolved = resolveCurrentTarget()
+        if (resolved === null) return
         const scrollerRect = view.scroller.getBoundingClientRect()
-        const targetRect = target.element.getBoundingClientRect()
+        const targetRect = resolved.target.element.getBoundingClientRect()
         view.scroller.scrollTop = computeScrollTop({
           scrollTop: view.scroller.scrollTop,
           targetTop: targetRect.top,
@@ -485,11 +673,11 @@
        * The stylesheet is a component-local React element, so unmounting the
        * entry removes it; the plugin writes no DOM outside its own component.
        */
-      function JumpToLatestReply(props) {
+      function JumpToCurrentReply(props) {
         const t = typeof props.t === 'function'
           ? props.t
           : (key) => (EN[key] ?? key)
-        const label = t('control.latestReplyTop')
+        const label = t('control.currentReplyTop')
         return h(
           React.Fragment,
           null,
@@ -498,6 +686,11 @@
             'div',
             {
               className: 'dsh-jumptoanswer-root',
+              // Inline so the host's `.overlayLayer > * { pointer-events: auto }`
+              // cannot win by stylesheet order (same specificity as the class
+              // rule we dropped from the stylesheet). The button re-enables
+              // hit-testing with its own inline `pointer-events: auto`.
+              style: { pointerEvents: 'none' },
               ref: (element) => {
                 rootEl = element
                 if (element !== null) schedule()
@@ -508,10 +701,10 @@
               {
                 type: 'button',
                 className: 'dsh-jumptoanswer-button',
-                style: { display: 'none' },
+                style: { display: 'none', pointerEvents: 'auto' },
                 'aria-label': label,
                 title: label,
-                onClick: jumpToLatestReply,
+                onClick: jumpToCurrentReply,
                 ref: (element) => {
                   buttonEl = element
                   if (element !== null) applySnapshot()
@@ -545,7 +738,7 @@
             id: ENTRY_ID,
             locale: NS,
             order: 10,
-          }, JumpToLatestReply)),
+          }, JumpToCurrentReply)),
           'jumptoanswer: overlay button',
         )
       }
