@@ -1,4 +1,6 @@
 <svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chat column with a floating up-arrow button stacked above the host's back-to-bottom button">
+  <title id="jta-preview-title">聊天区右下角：向上箭头按钮叠在宿主「回到底部」按钮上方</title>
+  <desc id="jta-preview-desc">聊天列右下角的两个 34×34 圆形按钮：上面是插件的向上箭头，下面是宿主自带的「回到底部」向下箭头，间距 8px。虚线标出当前回复第一行的位置，向上箭头用于把视口拉回这条回复的开头。</desc>
   <defs>
     <linearGradient id="jta-preview-arrow" x1="541" y1="152" x2="555" y2="186" gradientUnits="userSpaceOnUse">
       <stop stop-color="#67C7FE"/>

@@ -1,0 +1,7 @@
+# dependencies
+node_modules/
+
+# tooling
+.agents/
+.DS_Store
+*.log

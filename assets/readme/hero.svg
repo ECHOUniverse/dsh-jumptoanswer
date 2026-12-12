@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="jta-hero-title jta-hero-desc">
+  <title id="jta-hero-title">跳到当前回复顶部：DSH 聊天区右下角的向上箭头按钮</title>
+  <desc id="jta-hero-desc">左侧是插件名称与一句话说明：长回复滚到一半时，点击聊天区右下角的向上箭头即可回到这条回复的第一行。右侧是该按钮的真实界面示意：34×34 的圆形按钮位于聊天列右下角，叠在宿主「回到底部」按钮上方 8px 处，虚线标出当前回复第一行的位置。</desc>
+
+  <defs>
+    <linearGradient id="jta-arrow" x1="1088" y1="192" x2="1104" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE"/>
+      <stop offset="1" stop-color="#3F77D8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- board -->
+  <rect width="1200" height="340" rx="26" fill="#0A0C10"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="338.5" rx="25.25" fill="none" stroke="#1A2028"/>
+
+  <!-- title block -->
+  <g id="title-block">
+    <text x="64" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="1.6" fill="#67C7FE">DSH PLUGIN · 浮层按钮</text>
+    <text x="64" y="158" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, sans-serif" font-size="54" font-weight="700" fill="#F2F4F7">跳到当前回复顶部</text>
+    <text x="64" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" fill="#8A93A0">Jump to top of current reply</text>
+    <path d="M64 226H688" stroke="#1F242C" stroke-width="1.5"/>
+    <text x="64" y="266" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, sans-serif" font-size="24" fill="#C3CAD4">长回复滚到一半，想重读开头。</text>
+    <text x="64" y="302" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, sans-serif" font-size="24" fill="#C3CAD4">点右下角的向上箭头，回到这条回复的第一行。</text>
+  </g>
+
+  <!-- real UI proof: chat column corner with the floating button -->
+  <g id="project-proof">
+    <rect x="736" y="44" width="408" height="250" rx="18" fill="#0F1217" stroke="#232A33"/>
+
+    <!-- user bubble at the top of the turn -->
+    <rect x="972" y="62" width="148" height="28" rx="14" fill="#1B222B"/>
+
+    <!-- previous content already scrolled out above the reply start -->
+    <rect x="760" y="96" width="196" height="8" rx="4" fill="#202730"/>
+
+    <!-- the current reply block -->
+    <rect x="760" y="116" width="292" height="112" rx="12" fill="#141922" stroke="#232A33"/>
+    <rect x="782" y="140" width="240" height="8" rx="4" fill="#2A323D"/>
+    <rect x="782" y="162" width="200" height="8" rx="4" fill="#2A323D"/>
+    <rect x="782" y="184" width="152" height="8" rx="4" fill="#2A323D"/>
+
+    <!-- top edge of the visible band = first assistant-side row of this reply -->
+    <path d="M756 116H1128" stroke="#4B8BE8" stroke-width="1.5" stroke-dasharray="6 6" stroke-linecap="round" opacity="0.85"/>
+
+    <!-- host back-to-bottom button -->
+    <circle cx="1096" cy="238" r="17" fill="#1A2028" stroke="#2A323D" stroke-width="1.5"/>
+    <path d="M1088 234L1096 242L1104 234" fill="none" stroke="#8A93A0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- this plugin, stacked 34 + 8 above it -->
+    <circle cx="1096" cy="196" r="17" fill="#17293F" stroke="#2E5F9B" stroke-width="1.5"/>
+    <path d="M1088 200L1096 192L1104 200" fill="none" stroke="url(#jta-arrow)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="736" y="326" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" fill="#6F7885">虚线＝可视带顶边 · 按钮 34×34，让位 42px</text>
+  </g>
+</svg>
