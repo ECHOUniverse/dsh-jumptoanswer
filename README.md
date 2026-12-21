@@ -86,4 +86,4 @@ node --test tests/logic.test.js    # 33 项纯函数单测，覆盖判定与几�
 
 ## License
 
-[MIT](./LICENSE)
+[MITNC-1.0](./LICENSE)
