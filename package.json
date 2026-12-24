@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-jumptoanswer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -19,7 +19,7 @@
     "icon.svg"
   ],
   "engines": {
-    "dsh": "^0.2.3-alpha.2"
+    "dsh": "^0.4.0-alpha.1"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

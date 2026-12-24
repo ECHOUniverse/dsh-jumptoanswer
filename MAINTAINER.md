@@ -7,6 +7,10 @@
 当读者正在看的那条回复 —— 当前屏幕里**占面积最大**的那条 —— 的顶部滚出可视区域时按钮出现，
 点击后把视口拉回该回复顶部，并停止跟随底部。
 
+> **宿主基线（插件 0.3.0）**：DSH `^0.4.0-alpha.1`（见 `package.json` 的 `engines`）。
+> 0.3.0 只面向 DSH 0.4，不向下兼容 DSH 0.2/0.3。本节以下契约均按 DSH 0.4.0-alpha.1 宿主核对；
+> `HANDOFF.md` 保留为历史记录，不代表当前宿主事实。
+
 ## 功能
 
 - **当前回复**：可视带里**占屏高度最大**的那条回复；并列时取靠上的一条；屏内没有回复时不显示。
@@ -14,6 +18,9 @@
   中间的工具 / 推理行、回合尾行都算在内；用户消息行不作为起点，`context` 行不算助手侧。
   占屏高度 = `min(回复底边, 可视带底) − max(回复顶边, 可视带顶)`；≤ 0 视为不在屏内。
 - **助手侧**：行类型为 `turn-process` / `assistant-step`，或该行是分组行（带 `data-chat-group-key`）。
+  这是允许名单：DSH 0.4 中的 `question-reply`、`steering`、`model-retry`、`turn-error` 等行类型
+  以及未知的新行类型默认**不**算助手侧，不能单独成为回复起点；其后的真正 `assistant-step` 或分组行仍可被选中
+  （`tests/logic.test.js` 有回归用例）。
 - **可见**：自身与祖先都没有 `hidden`，且行高大于 0（即 `bottom > top`）。
 - **跳转目标行**：当前回复所在回合的第一条助手侧可见行。
   因此「已处理 / 过程」折叠行会被优先选中，否则落在助手正文的第一行。
@@ -38,6 +45,8 @@
 - **组件无状态**：按钮只渲染一次，显隐与位置由插件直接写自身元素的内联样式。
   不使用 `React.useState` / 函数式更新器 —— 宿主的 React 垫片不会把上一个状态传给函数式更新器，
   在其中读 `previous.visible` 会让槽位条目崩溃并被宿主永久退役（`data-slot-error`）。
+  DSH 0.4 宿主使用 React 19：回调 ref 可以返回清理函数；本插件不返回清理函数，
+  根元素与按钮的回调 ref 都只做赋值并保持无返回值，不需要改动。
 - **样式是组件内的 React 元素**（`h('style', …)`），不写 `document.head`；条目卸载时样式随之移除。
 - **浮层的 `pointer-events` 走内联样式**：宿主 `AppFrame.module.css` 有 `.overlayLayer > * { pointer-events: auto }`，
   它与插件的 `.dsh-jumptoanswer-root` 特指度相同，生效与否取决于样式表源码顺序。
@@ -82,7 +91,7 @@
 | `[data-chat-flow-key]` | 行的稳定标识；用来识别顶层行（分组内的成员行嵌套在分组行内部，祖先带 flow-key，不算顶层行） |
 | `data-slot="conversation.chat.flow"` | 聊天列内直接承载行元素的槽位容器；列内没有它时，行直接挂在列上 |
 | `[data-chat-turn]` | 回合序号；缺失或不是整数时按「无回合号」处理 |
-| `[data-chat-flow-kind]` | 行类型：`user` / `turn-process` / `context` / `assistant-step` / `turn-tail` |
+| `[data-chat-flow-kind]` | 行类型：`user` / `turn-process` / `context` / `assistant-step` / `turn-tail`，以及 DSH 0.4 其它行类型（如 `question-reply` / `steering` / `model-retry` / `turn-error`）；后者按允许名单一律不算助手侧，除非该行同时是分组行 |
 | `[data-chat-group-key]` | 分组行标记（分组行没有 `data-chat-flow-kind`） |
 | `[data-chat-group-part]` | 行在分组内的位置：`reasoning` / `response` |
 | `[data-turn-process-hidden]` | 过程行折叠状态 |
@@ -101,6 +110,10 @@
 | `--dsw-alias-button-floating-hover` | 悬停底色 |
 | `--dsw-elevation-panel` | 按钮阴影 |
 | `--dsw-alias-border-l3` | 阴影描边色（`--dsw-elevation-stroke-color`） |
+
+宿主「回到底部」按钮在 DSH 0.4 改为 sticky 定位，并用宿主变量 `--dsh-composer-height` 表示输入框高度。
+本插件**不**读取 `--dsh-composer-height`：可见带下沿与按钮纵向位置仍以实际测量的 `[data-composer-seat]` 顶边为准，
+叠放与否仍由聊天根节点缺少 `data-chat-following-tail` 决定；宿主按钮定位方式变化不改变本插件的测量基准。
 
 按钮外形用 `corner-shape: round` 对齐宿主按钮（两者计算值同为 `superellipse(1)`），
 配合既有的 `border-radius: 100px` 与 34×34 尺寸。
@@ -124,6 +137,8 @@
    并由 `.overlayLayer` 提供 `pointer-events: none` 的点击穿透层
    （本插件的根元素另用内联 `pointer-events: none` 明确关闭命中测试，按钮单独内联 `pointer-events: auto`）。
    本插件以独立 `id` 注册，属于纯叠加，不替换宿主任何条目。
+   DSH 0.4 的 list 槽位会用 `[data-slot-item]` 包装每个条目；本插件不依赖该包装元素或其类名，
+   坐标原点仍是自身根元素（铺满 overlay 层）的矩形，因此包装层不影响测量。不引入额外依赖。
 
 因此本插件的选择是：**用 `shell.overlay` 承载浮层，位置完全由宿主自身的
 DOM 契约与 CSS 变量推导，不读取任何其它插件的 DOM。**
@@ -141,7 +156,10 @@ DOM 契约与 CSS 变量推导，不读取任何其它插件的 DOM。**
 - [ ] `data-chat-following-tail` 仍在「跟随底部」时出现、在脱离尾部时消失（决定是否叠放）。
 - [ ] `[data-composer-seat]` 仍标记输入框区。
 - [ ] `shell.overlay` 槽位仍存在、仍为 `list` 类型、仍可注册新 `id`（宿主面板插件列表里应能看到本插件的条目）。
-- [ ] 宿主「回到底部」按钮仍在输入框上方 16px、右缘与聊天列右缘对齐（本插件的参照基准）。
+- [ ] list 槽条目仍被宿主以 `[data-slot-item]` 包装（本插件不依赖包装元素本身，只依赖自身根元素矩形作为坐标原点）。
+- [ ] React 19 回调 ref 契约仍成立（回调 ref 不返回值；本插件两个 ref 均为无返回值语句体）。
+- [ ] DSH 0.4 新行类型（`question-reply` / `steering` / `model-retry` / `turn-error` 等）仍不能单独成为回复起点，真正 `assistant-step` 或分组行仍可被选中。
+- [ ] 宿主「回到底部」按钮定位：DSH 0.4 为 sticky 并使用 `--dsh-composer-height`；本插件仍以实际 `[data-composer-seat]` 为测量基准、不读该变量，叠放仍由 `data-chat-following-tail` 缺失决定。
 - [ ] `--dsw-alias-*` 与 `--dsw-elevation-panel` 变量名未变。
 - [ ] 宿主图标精灵仍包含 #dsw-icon-chevron-up-outline-regular，且宿主「回到底部」仍用 #dsw-icon-chevron-down-outline-regular
 - [ ] 宿主「回到底部」按钮的 corner-shape 仍为 round（本插件按钮外形与之对齐）

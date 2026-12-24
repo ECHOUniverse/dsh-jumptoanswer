@@ -30,7 +30,9 @@ git clone https://github.com/ECHOUniverse/dsh-jumptoanswer.git
 2. 在 DSH 里把这个目录安装为插件包（bundle 安装，等价于 `plugin_manager install_bundle`，目标填该目录）。
 3. **完全退出并重新打开 DSH**。插件配置只在宿主启动时组合一次，重启后任意会话的聊天区右下角就会出现按钮。
 
-要求：DSH `>=0.2.3-alpha.2 <0.4.0-0`（见 `package.json` 的 `engines`）。
+要求：DSH `^0.4.0-alpha.1`（见 `package.json` 的 `engines`）。
+
+升级说明：本版本为插件 `0.3.0`，面向 DSH 0.4。从旧版插件升级时，请先把 DSH 升到 0.4 兼容版本，再把插件更新到 `0.3.0`；`0.3.0` 只声明支持 `^0.4.0-alpha.1`，不再向下兼容 DSH 0.2/0.3。
 
 卸载：在 DSH 里停用或移除该 bundle 后重启，按钮消失，聊天本身不受影响。
 
@@ -72,7 +74,7 @@ git clone https://github.com/ECHOUniverse/dsh-jumptoanswer.git
 ## 开发
 
 ```bash
-node --test tests/logic.test.js    # 33 项纯函数单测，覆盖判定与几何计算
+node --test tests/logic.test.js    # 42 项纯函数单测，覆盖判定与几何计算（含 DSH 0.4 新行类型回归用例）
 ```
 
 | 文档 | 内容 |

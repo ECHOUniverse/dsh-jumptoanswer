@@ -17,6 +17,11 @@
  * classic script and an ES module. Everything is therefore wrapped in one
  * IIFE, and the pure helpers are published on `globalThis` for the unit tests
  * (they never touch the DOM).
+ *
+ * Targeted at the DSH 0.4.0-alpha.1 host: the module-table loading path, the
+ * `shell.overlay` slot and the DOM/CSS contracts used below remain compatible
+ * in that host (which now runs React 19), so the loading path and measurement
+ * algorithm did not need changes for the 0.3.0 release.
  */
 (function () {
   'use strict'

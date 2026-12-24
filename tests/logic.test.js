@@ -82,6 +82,41 @@ test('pickTargetRow: returns null for an empty row list', () => {
   assert.equal(pickTargetRow([]), null)
 })
 
+// ── DSH 0.4 row kinds ────────────────────────────────────────────────────────
+// The assistant-side check is an allowlist (turn-process / assistant-step /
+// group row). Row kinds present in DSH 0.4 — question-reply, steering,
+// model-retry, turn-error — and any other non-assistant kind must therefore
+// never become the start of an assistant reply on their own; the first true
+// assistant-side row after them still wins.
+
+for (const kind of ['question-reply', 'steering', 'model-retry', 'turn-error']) {
+  test(`pickTargetRow: a lone ${kind} row is not an assistant reply start`, () => {
+    const rows = [
+      { kind, hasGroupKey: false, hidden: false, top: 100, bottom: 300 },
+    ]
+    assert.equal(pickTargetRow(rows), null)
+  })
+}
+
+test('pickTargetRow: DSH 0.4 non-assistant kinds are skipped for a later assistant-step', () => {
+  const rows = [
+    { kind: 'question-reply', hasGroupKey: false, hidden: false, top: 0, bottom: 40 },
+    { kind: 'steering', hasGroupKey: false, hidden: false, top: 40, bottom: 80 },
+    { kind: 'model-retry', hasGroupKey: false, hidden: false, top: 80, bottom: 120 },
+    { kind: 'turn-error', hasGroupKey: false, hidden: false, top: 120, bottom: 160 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 160, bottom: 900 },
+  ]
+  assert.equal(pickTargetRow(rows), rows[4])
+})
+
+test('pickTargetRow: an unknown future kind is not treated as assistant side by default', () => {
+  const rows = [
+    { kind: 'some-future-row-kind', hasGroupKey: false, hidden: false, top: 100, bottom: 300 },
+    { kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 300, bottom: 600 },
+  ]
+  assert.equal(pickTargetRow(rows), rows[1])
+})
+
 // ── pickCurrentTurn ─────────────────────────────────────────────────────────
 // Spec: a reply runs from the top of its first assistant-side visible row
 // to the bottom of the turn's last visible top-level row; the tool and
@@ -159,6 +194,42 @@ test('pickCurrentTurn: tool rows between the reply start and its end count', () 
 
 test('pickCurrentTurn: a group row can start a reply', () => {
   const rows = [
+    { turn: 1, kind: undefined, hasGroupKey: true, hidden: false, top: 50, bottom: 90 },
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 90, bottom: 300 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 200, bottom: 440 },
+  ]
+  // turn 1 starts at the group row: min(300, 600) - max(50, 0) = 250.
+  // turn 2: min(440, 600) - max(200, 0) = 240 → turn 1 wins.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 1)
+})
+
+test('pickCurrentTurn: DSH 0.4 non-assistant kinds alone never start a reply', () => {
+  const rows = [
+    { turn: 1, kind: 'question-reply', hasGroupKey: false, hidden: false, top: 0, bottom: 100 },
+    { turn: 1, kind: 'steering', hasGroupKey: false, hidden: false, top: 100, bottom: 180 },
+    { turn: 1, kind: 'model-retry', hasGroupKey: false, hidden: false, top: 180, bottom: 260 },
+    { turn: 1, kind: 'turn-error', hasGroupKey: false, hidden: false, top: 260, bottom: 340 },
+  ]
+  // No assistant-side row in the turn → the span has no start → skipped.
+  assert.equal(pickCurrentTurn(rows, 0, 600), null)
+})
+
+test('pickCurrentTurn: DSH 0.4 non-assistant kinds before the reply do not extend its start', () => {
+  const rows = [
+    { turn: 1, kind: 'question-reply', hasGroupKey: false, hidden: false, top: 0, bottom: 100 },
+    { turn: 1, kind: 'turn-error', hasGroupKey: false, hidden: false, top: 100, bottom: 140 },
+    { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 140, bottom: 340 },
+    { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 200, bottom: 440 },
+  ]
+  // turn 1 starts at its assistant-step: min(340, 600) - max(140, 0) = 200.
+  // (Starting at the question-reply row would give 340 and wrongly win.)
+  // turn 2: min(440, 600) - max(200, 0) = 240 → turn 2 wins.
+  assert.equal(pickCurrentTurn(rows, 0, 600), 2)
+})
+
+test('pickCurrentTurn: a group row still starts a reply after DSH 0.4 non-assistant kinds', () => {
+  const rows = [
+    { turn: 1, kind: 'steering', hasGroupKey: false, hidden: false, top: 0, bottom: 50 },
     { turn: 1, kind: undefined, hasGroupKey: true, hidden: false, top: 50, bottom: 90 },
     { turn: 1, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 90, bottom: 300 },
     { turn: 2, kind: 'assistant-step', hasGroupKey: false, hidden: false, top: 200, bottom: 440 },
