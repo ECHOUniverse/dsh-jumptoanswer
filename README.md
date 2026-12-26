@@ -4,6 +4,8 @@
 
 # 跳到当前回复顶部
 
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](./LICENSE)
+
 读一部长回复读到一半，想回头核对开头——DSH 有「回到底部」，却没有「回到这条回复开头」。
 这个插件在聊天区右下角加一个**向上箭头**：点一下，视口回到你正在读的那条回复的第一行。
 
@@ -88,4 +90,4 @@ node --test tests/logic.test.js    # 42 项纯函数单测，覆盖判定与几�
 
 ## License
 
-[MITNC-1.0](./LICENSE)
+[MITNC-1.1](./LICENSE)
